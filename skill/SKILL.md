@@ -7,7 +7,7 @@ description: >
   需要生产环境凭据或不可逆操作的任务。
 ---
 
-# agy-delegate（v0.6）
+# agy-delegate（v0.7）
 
 这是 **Claude Code 的入口文件**。完整的、与具体主代理无关的调用说明在同目录的 **`GUIDE.md`**，Claude Code 里怎么用在 **`adapters/claude-code.md`**。
 

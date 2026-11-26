@@ -79,6 +79,10 @@ def t_print_timeout():
     r = run("print_timeout")
     check("print_timeout: TIMEOUT_PARTIAL rc4", r["res"]["verdict"] == "TIMEOUT_PARTIAL" and r["rc"] == 4, r["out"])
     check("print_timeout: 有续接命令", r["res"]["resume_cmd"] and "--resume" in r["res"]["resume_cmd"] and "ALERT PRINT_TIMEOUT" in r["out"], r["out"])
+    r2 = run("print_timeout_fr", name="pt_fr")
+    check("finished_reason=print_timeout (无 stderr): 同样判 TIMEOUT_PARTIAL rc4 并写入 flags",
+          r2["rc"] == 4 and r2["res"]["verdict"] == "TIMEOUT_PARTIAL" and r2["res"]["flags"]["finished_reason"] == "print_timeout",
+          (r2["rc"], r2["res"]))
 
 
 def t_unauth_autoresume():
@@ -244,9 +248,12 @@ def t_badargs():
     check("--timeout 5400(裸数字=秒) 被接受", r2["rc"] == 0, r2["out"])
     r3 = run("ok", ["--timeout", "1h30m"], name="hm")
     check("--timeout 1h30m 被接受", r3["rc"] == 0, r3["out"])
-    r4 = run("ok", ["--effort", "low", "--model", "gemini-3.8-flash-high"], name="eff")
+    r4 = run("ok", ["--effort", "high"], name="eff")
     cmdline = r4["meta"]["cmd"]
-    check("--effort 与带档位后缀的模型名不再冲突 (后缀被去掉)", "gemini-3.8-flash" in cmdline and "gemini-3.8-flash-high" not in cmdline, cmdline)
+    check("默认模型配 --effort high: 后缀被去掉且传入 --effort high", "gemini-4-hydrogen" in cmdline and "gemini-4-hydrogen-medium" not in cmdline and "--effort" in cmdline and "high" in cmdline, cmdline)
+    r5 = run("ok", ["--effort", "xhigh", "--model", "gemini-4-hydrogen-xhigh"], name="effxh")
+    cmdline5 = r5["meta"]["cmd"]
+    check("--effort xhigh 与 -xhigh 模型名后缀不冲突且无 DRIFT", "gemini-4-hydrogen" in cmdline5 and "gemini-4-hydrogen-xhigh" not in cmdline5 and "DRIFT" not in r5["out"], (cmdline5, r5["out"]))
 
 
 def t_status_list():

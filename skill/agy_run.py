@@ -1,6 +1,6 @@
-"""agy-delegate 运行器 v0.6：让任意主代理（或脚本）以子进程方式驱动本机 Antigravity CLI (agy)。
+"""agy-delegate 运行器 v0.7：让任意主代理（或脚本）以子进程方式驱动本机 Antigravity CLI (agy)。
 
-设计要点（基于在 agy 1.3 / 1.4 上的实测）：
+设计要点（基于在 agy 1.3 ～ 1.5 上的实测）：
 - agy 的 status=SUCCESS / 退出码 0 不可信：提问被跳过、权限被拒、--print-timeout 到点时同样报成功，所以结论由本脚本重新判定。
 - 全量事件落盘到运行目录；标准输出默认只打印需要调用方行动的 ALERT/WARN 和结尾一行 END（--stdout all 输出全部行）。
   完整的结构化结果在 result.json，人看的逐步摘要在 digest.log（用 `watch` 子命令实时跟随）。
@@ -41,7 +41,7 @@ ZERO_FAIL = re.compile(r"\b(0|no|zero)\s+(errors?|failures?|failed)\b", re.I)
 EDIT_TOOL = re.compile(r"write|replace|edit|multi|delete|move|rename", re.I)
 READ_TOOL = re.compile(r"^(view|read|list|find|grep|search)", re.I)                       # 分段读大文件会连续出现相同调用
 POLL_TOOL = re.compile(r"^(manage_task|command_status|wait|send_command_input)", re.I)   # 轮询类：同样的调用同样的结果是正常的
-TESTED = ("1.3.1", "1.3.2", "1.3.3", "1.3.4", "1.3.5", "1.3.6", "1.4.0", "1.4.1", "1.4.2", "1.4.3", "1.4.12")
+TESTED = ("1.3.1", "1.3.2", "1.3.3", "1.3.4", "1.3.5", "1.3.6", "1.4.0", "1.4.1", "1.4.2", "1.4.3", "1.4.12", "1.5.17")
 KNOWN_STEPS = {"user_input", "agent_response", "tool", "system_message", "error_message", "checkpoint", "unknown", "finish"}
 NOWIN = 0x08000000   # CREATE_NO_WINDOW：调用方没有控制台时，运行器启动的 git/taskkill/agy 不能各弹一个窗口
 RESUMABLE = ("ERROR_TRANSIENT", "ERROR_AUTH", "TIMEOUT_PARTIAL", "DONE_PARTIAL", "KILLED_MANUAL")
@@ -675,7 +675,7 @@ def _cmd_run(a, box, prompt, cwd, tsec):
            "--mode", "plan" if a.plan else "accept-edits", "--print-timeout", a.timeout]
     if not a.plan:
         cmd.append("--dangerously-skip-permissions")
-    model = re.sub(r"-(low|medium|high)$", "", a.model) if (a.effort and a.model) else a.model   # agy 1.4.2：带档位后缀的模型名和 --effort 冲突
+    model = re.sub(r"-(low|medium|high|xhigh|max)$", "", a.model) if (a.effort and a.model) else a.model   # 带档位后缀的模型名和 --effort 冲突
     if model: cmd += ["--model", model]
     if a.effort: cmd += ["--effort", a.effort]
     cmd += ["--log-file", str(d / "agy.log")]
@@ -880,7 +880,7 @@ def _cmd_run(a, box, prompt, cwd, tsec):
                 out("INIT conversation=%s mode=%s model=%s" % (cid, ini.get("permission_mode"), ini.get("model")))
                 if not a.plan and ini.get("permission_mode") != "always-proceed":
                     alert("DRIFT", "permission_mode=%s，期望 always-proceed（--dangerously-skip-permissions 语义变了？写文件/跑命令可能被拒）" % ini.get("permission_mode"))
-                if ini.get("model") and a.model and not str(ini["model"]).startswith(re.sub(r"-(low|medium|high)$", "", a.model)):
+                if ini.get("model") and a.model and not str(ini["model"]).startswith(re.sub(r"-(low|medium|high|xhigh|max)$", "", a.model)):
                     alert("DRIFT", "请求模型 %s，实际 %s" % (a.model, ini.get("model")), "DRIFT_MODEL")
                 save_meta(model=ini.get("model"), permission_mode=ini.get("permission_mode"))
                 if cid and not st.get("thinking_started"):
@@ -1016,7 +1016,10 @@ def _cmd_run(a, box, prompt, cwd, tsec):
     final = max((r.get("response") or "", last_text or ""), key=len)
     cid = meta.get("conversation_id")
     missing = sorted(expected - st["written"]) if expected else []
-    # agy 的 --print-timeout 到点会"成功"返回半截输出；stderr 那行偶尔缺，所以再用时长兜底
+    fin_reason = r.get("finished_reason") or ""
+    if fin_reason == "print_timeout":
+        st["ptimeout"] = True
+    # agy 的 --print-timeout 到点会返回半截输出：1.4.11+ 直接给 finished_reason="print_timeout"，旧版靠 stderr 与时长兜底
     trunc = st["ptimeout"] or (result is not None and r.get("status") == "SUCCESS" and time.time() - t0 >= tsec - 5)
     transient = bool(err and TRANSIENT_PAT.search(err))
     # agy 自己重试恢复后继续干完了，但 result 里仍带着早先那次 API 错误
@@ -1118,7 +1121,7 @@ def _cmd_run(a, box, prompt, cwd, tsec):
            "stats": {"steps": st["steps"], "tools": st["tools"], "tool_errors": st["tool_errors"], "alerts": sorted(st["alerts"])},
            "files_touched": st["files"], "commands": st["cmds"][-15:], "commands_total": len(st["cmds"]),
            "expected": sorted(expected), "missing": missing,
-           "flags": {"print_timeout_hit": st["ptimeout"], "asked": st["asked"], "denied": st["denied"] or None,
+           "flags": {"print_timeout_hit": st["ptimeout"], "finished_reason": fin_reason or None, "asked": st["asked"], "denied": st["denied"] or None,
                      "agy_error": ae or None, "quota_resets_in": reset or None, "error": err[:300] or None,
                      "slow_start_s": st.get("slow_start_s"), "slow_start_detail": st.get("slow_detail")},
            "report": {"text": final, "structured": r.get("structured_output"), "chars": len(final)},
@@ -1364,7 +1367,8 @@ def main():
     r.add_argument("--resume", help="续接的 conversation id")
     r.add_argument("--name", help="运行名后缀，便于辨认")
     r.add_argument("--plan", action="store_true", help="只读规划模式，不改文件")
-    r.add_argument("--model", default="gemini-3.8-flash-high"); r.add_argument("--effort")
+    r.add_argument("--model", default="gemini-4-hydrogen-medium")
+    r.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"), help="思考档位（覆盖默认模型的中档，与带档位后缀的 --model 可同用）")
     r.add_argument("--timeout", default="30m", help="5400 / 90s / 30m / 2h / 1h30m；裸数字按秒")
     r.add_argument("--stall", type=int, default=0, help="STALL 首次告警的下限秒数（兼容旧参数：实际阈值取它与 --stall-think/--stall-cmd 中较大者）")
     r.add_argument("--stall-think", type=int, default=420, help="模型思考中无事件多少秒首次告警")

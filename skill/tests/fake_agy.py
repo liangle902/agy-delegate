@@ -14,10 +14,11 @@ def tool(idx, name, params, output=""):
 def say(idx, text):
     su(idx, "ACTIVE", "agent_response", text_delta=text)
     su(idx, "DONE", "agent_response", usage={"total_tokens": 1000})
-def result(status="SUCCESS", response="", error=""):
+def result(status="SUCCESS", response="", error="", finished_reason=""):
     r = {"conversation_id": CID, "status": status, "response": response, "duration_seconds": 1.0, "num_turns": 1,
          "usage": {"input_tokens": 10, "output_tokens": 5, "thinking_tokens": 0, "cache_read_tokens": 0, "total_tokens": 15}}
     if error: r["error"] = error
+    if finished_reason: r["finished_reason"] = finished_reason
     emit({"event": "result", "result": r})
 def err(line):
     sys.stderr.write(line + "\n"); sys.stderr.flush()
@@ -40,7 +41,7 @@ if "-p" in args and "/usage" in args:
 if "--conversation" in args:
     scen = os.environ.get("FAKE_SCEN_RESUME", "ok")
 line = sys.stdin.readline()
-emit({"event": "init", "conversation_id": CID, "init": {"model": os.environ.get("FAKE_MODEL", "gemini-3.8-flash-high"), "cwd": os.getcwd(), "tools": [], "permission_mode": "always-proceed"}})
+emit({"event": "init", "conversation_id": CID, "init": {"model": os.environ.get("FAKE_MODEL", "gemini-4-hydrogen-medium"), "cwd": os.getcwd(), "tools": [], "permission_mode": "always-proceed"}})
 _dly = float(os.environ.get("FAKE_START_DELAY", "0"))
 if _dly:
     if "--log-file" in args:
@@ -71,6 +72,10 @@ elif scen == "print_timeout":
     say(3, "我将转写内容写入 page062.md。")
     err("[agy] print timeout after 28m0s with turn in progress; returning partial output")
     result("SUCCESS", "我将转写内容写入 page062.md。")
+elif scen == "print_timeout_fr":
+    tool(2, "write_to_file", {"TargetFile": "C:/x/out1.md"}, "")
+    say(3, "半截输出。")
+    result("SUCCESS", "半截输出。", finished_reason="print_timeout")
 elif scen == "unauth":
     tool(2, "write_to_file", {"TargetFile": "C:/x/out1.md"}, "")
     su(3, "DONE", "error_message")

@@ -45,7 +45,7 @@ python <本文件所在目录>\agy_run.py <quota|run|wait|watch|status|list|resu
 | `--timeout` | `5400`（裸数字按秒）/ `90s` / `30m` / `2h` / `1h30m`，默认 30m。写错在启动 agy 之前就报错退出（返回码 2） |
 | `--resume <会话ID>` | 续接上次的会话（见第 8 节） |
 | `--plan` | 只读规划模式，不改文件。注意：该模式下 agy 的命令执行会被拒绝 |
-| `--model` | 默认 `gemini-3.8-flash-high`；`--effort low/medium/high` 现在可以和它同用（运行器自动处理模型名后缀） |
+| `--model` | 默认 `gemini-4-hydrogen-medium`（中档思考）；搭配 `--effort low\|medium\|high\|xhigh\|max` 可在调用时指定思考档位（运行器自动处理模型名后缀） |
 | `--detach` | 后台启动（模式 B） |
 | `--stdout act\|all` | 默认 `act`：只输出 ALERT/WARN/END；`all`：恢复完整输出（START/INIT/RESULT/FINAL/HEARTBEAT…） |
 | `--notify-cmd <命令>` | 额度/登录告警时由运行器自己执行（见第 6 节）；也可用环境变量 `AGY_NOTIFY_CMD` |
@@ -239,7 +239,7 @@ python <本文件所在目录>\agy_run.py <quota|run|wait|watch|status|list|resu
 
 ## 12. 模型与额度
 
-- 默认且推荐 `gemini-3.8-flash-high`（需要判断的任务）；纯机械活可以 `--effort low`。可用模型用 `agy models` 查；要换成别的模型，先告诉用户，由用户决定。
+- 默认且推荐 `gemini-4-hydrogen-medium`（中档思考）；调用时可用 `--effort low|medium|high|xhigh|max` 按任务复杂度调整思考档位（如纯机械活 `--effort low`，复杂推理 `--effort high` 或 `xhigh`）。可用模型用 `agy models` 查；要换成别的模型系列，先告诉用户，由用户决定。
 - Claude/GPT 那组额度较少，除非用户点名，否则不用。
 - 额度桶：`gemini-5h`（5 小时窗口）、`gemini-weekly`、`3p-5h`、`3p-weekly`。粗略换算：100 万个代价单位（输入 + 6×输出 + 0.1×缓存读）约等于 5h 桶 −3.4 个百分点、周桶 −1 个百分点；一个小任务只耗 5h 桶 0.2～0.6 个百分点，**长任务（上下文累积）才是大头**。
 - 启动前预检下限 5%，只是粗筛；长任务开跑前自己估一下余量。运行中额度耗尽会 `ALERT QUOTA`，带上"额度重置于 …"。
@@ -253,4 +253,4 @@ python <本文件所在目录>\agy_run.py <quota|run|wait|watch|status|list|resu
 - agy 改文件期间，提醒用户不要对同一工作区里正在运行的应用做热重载。
 - 换账号只能由用户在交互界面完成；调用方不碰 agy 的登录凭据。
 - **不要把 `agy` 当 shell 命令直接敲**：在 Git Bash 下 `agy -p "/usage"` 会被改写成 `<Git 安装目录>/usage` 并真的发给模型。查额度用 `<RUNNER> quota`。
-- agy 的全局技能只认 `~/.gemini/skills`。
+- agy 的全局技能目录为 `~/.gemini/skills`（与 `~/.agents/skills`，同名时前者优先）。
